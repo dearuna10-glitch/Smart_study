@@ -1,2 +1,2 @@
 # Smart_study
-I am trying to make a app to knew all the process behind it use ai to debug or help only rest i made all by myself
+I am trying to make a app to knew all the process behind it use ai to debug or help only rest i made all by myself. In today's world it's easy to make this kind of app by using ai tools there are lots of ai tools in market and we can use that for free but the things is that i learnt lot's of things beside coding there are many steps to follow through out this journey and love and enjoyed it.
