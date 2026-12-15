@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Study</title>
+<meta name="claude:search" content="A study planner with subjects, tasks, deadlines, a study timer, progress and an exam score estimator. Simple tabbed layout.">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--text:#1c2333;--line:#d5dbe8;--accent:#3552c8;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151e;--card:#1c212e;--text:#e8ebf4;--line:#353c4f;--accent:#8ea2ff;--on:#12151e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151e;--card:#1c212e;--text:#e8ebf4;--line:#353c4f;--accent:#8ea2ff;--on:#12151e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+button,input,select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+button{cursor:pointer}
+.on,.go{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+form{display:grid;gap:8px}label{display:grid;gap:2px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.big{font-size:2.4rem;text-align:center;margin:8px}
+progress{width:100%}
+</style></head><body><main>
+<h1>Smart Study</h1><nav id="nav"></nav><div id="view"></div>
+</main>
+<script>
+let db={subjects:[],tasks:[],minutes:0};
+try{db=JSON.parse(localStorage.getItem('smartstudy'))||db}catch(e){}
+const save=()=>{try{localStorage.setItem('smartstudy',JSON.stringify(db))}catch(e){}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const pct=a=>a.length?Math.round(100*a.filter(t=>t.done).length/a.length):0;
+const opts=a=>a.map(x=>`<option>${esc(x)}</option>`).join('');
+let tab='Dashboard',start=null,before=0,result='';
+const elapsed=()=>before+(start?Date.now()-start:0);
+const clock=()=>{const s=Math.floor(elapsed()/1000);return[s/3600,s/60%60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')};
+const taskList=()=>[...db.tasks].sort((a,b)=>(a.deadline||'9999').localeCompare(b.deadline||'9999')).map(t=>`<div class="card row"><label style="display:flex;gap:8px"><input type="checkbox" data-done="${t.id}" ${t.done?'checked':''}><span>${esc(t.name)}<br><small>${esc(t.subject||'No subject')} · ${esc(t.deadline||'no deadline')} · ${t.hours} h</small></span></label><button data-del="${t.id}">Delete</button></div>`).join('')||'<p>No tasks yet.</p>';
+const views={
+Dashboard:()=>`<div class="card"><b>${pct(db.tasks)}% complete</b><progress max="100" value="${pct(db.tasks)}"></progress>
+<div>${db.subjects.length} subjects · ${db.tasks.filter(t=>!t.done).length} pending tasks · ${db.minutes.toFixed(1)} minutes studied</div></div>
+${db.subjects.map(s=>{const p=pct(db.tasks.filter(t=>t.subject===s));return`<div class="card">${esc(s)}: ${p}%<progress max="100" value="${p}"></progress></div>`}).join('')}`,
+Subjects:()=>`<form id="subject" class="card"><label>Subject name<input name="name" required></label><button class="go">Add subject</button></form>
+${db.subjects.map((s,i)=>`<div class="card row">${esc(s)}<button data-sub="${i}">Delete</button></div>`).join('')}`,
+Tasks:()=>`<form id="task" class="card"><label>Assignment<input name="name" required></label>
+<label>Subject<select name="subject"><option value="">None</option>${opts(db.subjects)}</select></label>
+<label>Deadline<input name="deadline" type="date"></label>
+<label>Hours needed<input name="hours" type="number" min="0" step="0.5" value="1"></label><button class="go">Add task</button></form>${taskList()}`,
+Timer:()=>`<div class="card"><div class="big" id="clock">${clock()}</div><div class="row" style="justify-content:center">
+<button class="go" data-t="toggle">${start?'Pause':before?'Resume':'Start'}</button><button data-t="stop">Stop and save</button></div></div>`,
+Predict:()=>`<form id="predict" class="card">${[['hours','Study hours per day',16],['att','Attendance percent',100],['sleep','Sleep hours per night',16],['prev','Previous grade',100]].map(([n,l,m])=>`<label>${l}<input name="${n}" type="number" min="0" max="${m}" step="0.1" required></label>`).join('')}
+<label>Parent’s education<select name="edu">${opts(['Unknown','High School','Bachelors','Masters','PhD'])}</select></label>
+${[['net','Internet access'],['extra','Extracurricular activities'],['job','Part-time job']].map(([n,l])=>`<label>${l}<select name="${n}">${opts(['Yes','No'])}</select></label>`).join('')}
+<button class="go">Estimate my score</button></form><div class="card" id="result">${result||'Your estimate will appear here.'}</div>`};
+function show(){$('#nav').innerHTML=Object.keys(views).map(n=>`<button data-tab="${n}" class="${n===tab?'on':''}">${n}</button>`).join('');$('#view').innerHTML=views[tab]()}
+document.addEventListener('click',e=>{const d=e.target.dataset;
+if(d.tab){tab=d.tab}
+else if(d.del){db.tasks=db.tasks.filter(t=>t.id!=d.del)}
+else if(d.sub){const s=db.subjects.splice(d.sub,1)[0];db.tasks.forEach(t=>{if(t.subject===s)t.subject=''})}
+else if(d.t==='toggle'){if(start){before=elapsed();start=null}else start=Date.now()}
+else if(d.t==='stop'){db.minutes+=elapsed()/60000;before=0;start=null}
+else return;
+save();show()});
+document.addEventListener('change',e=>{const id=e.target.dataset.done;if(id){db.tasks.find(t=>t.id==id).done=e.target.checked;save();show()}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),id=e.target.getAttribute('id');
+if(id==='subject'){const n=f.name.trim();if(n&&!db.subjects.some(s=>s.toLowerCase()===n.toLowerCase()))db.subjects.push(n)}
+else if(id==='task'){if(f.name.trim())db.tasks.push({id:Date.now(),name:f.name.trim(),subject:f.subject,deadline:f.deadline,hours:+f.hours||0,done:false})}
+else{const edu={Bachelors:-0.18633,'High School':0.02968,Masters:0.47519,PhD:0.43367,Unknown:-0.75221};
+let s=5.57604+4.15239*f.hours+0.33136*f.att+1.09777*f.sleep+0.35737*f.prev+edu[f.edu]+(f.net==='Yes'?1:-1)*2.71185+(f.extra==='Yes'?1:-1)*0.43176+(f.job==='Yes'?-1:1)*1.60029;
+s=Math.round(Math.min(100,Math.max(0,s)));const g=s>=90?'A':s>=80?'B':s>=70?'C':s>=60?'D':'F';
+$('#result').textContent=result=`Estimated final exam score: ${s}/100 (grade ${g}). A rough estimate, not a guarantee.`;return}
+save();show()});
+setInterval(()=>{const c=$('#clock');if(c)c.textContent=clock()},500);
+show();
+</script></body></html>
